@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ม.กินไรดี? — สุ่มอาหารรอบมหาลัย</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.js"></script>
+<style>
+  :root{
+    --cream:#FFFBF3;
+    --ink:#5B4636;
+    --food-a:#FFC49B; --food-b:#FFE0C7; --food-c:#FFA987; --food-d:#FFF0DE;
+    --sweet-a:#F8BBD9; --sweet-b:#EAD1FA; --sweet-c:#FFD1E8; --sweet-d:#E4C1F9;
+    --drink-a:#B5EAD7; --drink-b:#C7F9CC; --drink-c:#A0E7E5; --drink-d:#D6FFF6;
+  }
+  *{font-family:'Kanit',sans-serif;}
+  body{background:var(--cream); color:var(--ink);}
+  .blob{position:absolute; border-radius:50%; filter:blur(40px); opacity:.55; z-index:0;}
+  .card-shadow{box-shadow: 0 10px 0 rgba(91,70,54,0.08), 0 20px 40px -10px rgba(91,70,54,0.15);}
+  .btn-press:active{transform: translateY(2px);}
+  .wheel-wrap{ position:relative; width:min(320px,78vw); aspect-ratio:1/1; }
+  .wheel-wrap canvas{ width:100%; height:100%; transition: transform 4.2s cubic-bezier(0.14,0.72,0.14,1); }
+  .pointer{
+    position:absolute; top:-14px; left:50%; transform:translateX(-50%);
+    width:0; height:0; border-left:14px solid transparent; border-right:14px solid transparent;
+    border-top:24px solid var(--ink); z-index:20; filter:drop-shadow(0 2px 2px rgba(0,0,0,.15));
+  }
+  .step-dot{ width:10px; height:10px; border-radius:9999px; background:#F0E4D8; transition:all .3s; }
+  .step-dot.active{ width:26px; background:var(--ink); }
+  .step-dot.done{ background:#C9B79C; }
+  @keyframes floaty{ 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  .floaty{ animation: floaty 3s ease-in-out infinite; }
+  .ticket{ border: 2px dashed #D8C7B0; }
+  .fade-in{ animation: fadein .4s ease both; }
+  @keyframes fadein{ from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:translateY(0)} }
+</style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden">
+
+  <div class="blob w-72 h-72 bg-orange-200 -top-10 -left-16"></div>
+  <div class="blob w-64 h-64 bg-pink-200 top-40 -right-10"></div>
+  <div class="blob w-56 h-56 bg-teal-200 bottom-0 left-10"></div>
+
+  <div class="relative z-10 min-h-screen flex flex-col items-center px-4 py-8">
+
+    <!-- Header -->
+    <header class="text-center mb-6">
+      <div class="text-5xl floaty">🍱</div>
+      <h1 class="text-3xl md:text-4xl font-bold mt-2">ม.กินไรดี?</h1>
+      <p class="text-sm md:text-base font-light opacity-70 mt-1">สุ่มอาหารรอบมหาลัย ไม่ต้องคิดให้ปวดหัว 🎡</p>
+    </header>
+
+    <!-- Progress -->
+    <div id="progress" class="flex items-center gap-2 mb-6">
+      <div class="step-dot" data-step="0"></div>
+      <div class="step-dot" data-step="1"></div>
+      <div class="step-dot" data-step="2"></div>
+    </div>
+
+    <!-- Main card -->
+    <main id="mainCard" class="w-full max-w-md bg-white/80 backdrop-blur rounded-3xl card-shadow p-6 flex flex-col items-center">
+
+      <div id="categoryLabel" class="text-xl font-semibold mb-4 flex items-center gap-2"></div>
+
+      <div class="wheel-wrap mb-2" id="wheelWrap">
+        <div class="pointer"></div>
+        <canvas id="wheelCanvas" width="320" height="320"></canvas>
+      </div>
+
+      <div id="resultBox" class="min-h-[2rem] text-center font-medium text-lg mt-2 mb-2"></div>
+
+      <div class="flex flex-col w-full gap-3 mt-3">
+        <button id="spinBtn" class="btn-press w-full py-3 rounded-2xl bg-orange-300 text-white font-semibold text-lg shadow-md hover:bg-orange-400 transition-colors">
+          🎯 กดสุ่มวงล้อ!
+        </button>
+        <button id="skipBtn" class="btn-press w-full py-2 rounded-2xl bg-transparent border-2 border-[#E4D5C2] text-[#8A7561] font-medium hover:bg-[#FBF3E9] transition-colors">
+          สคิป / ไม่กินหมวดนี้
+        </button>
+      </div>
+    </main>
+
+    <!-- Summary card (hidden initially) -->
+    <section id="summaryCard" class="hidden w-full max-w-md bg-white rounded-3xl card-shadow p-6 fade-in">
+      <div class="text-center mb-4">
+        <div class="text-4xl">🧾</div>
+        <h2 class="text-2xl font-bold mt-1">สรุปรายการอาหารมื้อนี้</h2>
+        <p class="text-sm opacity-60">ตามใจปากที่วงล้อเลือกให้แล้วนะ~</p>
+      </div>
+      <div class="ticket rounded-2xl p-4 mb-5" id="ticketContent"></div>
+      <button id="restartBtn" class="btn-press w-full py-3 rounded-2xl bg-[#5B4636] text-white font-semibold text-lg shadow-md hover:bg-[#4A392C] transition-colors">
+        🔄 เริ่มสุ่มใหม่อีกครั้ง
+      </button>
+    </section>
+
+    <footer class="mt-8 text-xs opacity-40">made for freshies who can't decide 🐣</footer>
+  </div>
+
+<script>
+const CATEGORIES = [
+  {
+    key: 'food',
+    name: 'อาหารคาว',
+    emoji: '🍛',
+    palette: ['#FFC49B','#FFE0C7','#FFA987','#FFF0DE'],
+    items: ["ข้าวกะเพราไก่ไข่ดาว","ข้าวกะเพราหมูสับ","ข้าวมันไก่","ข้าวหมูแดง","ข้าวหมูกรอบ","ข้าวผัดหมู","ข้าวผัดกุ้ง","ข้าวไข่เจียวหมูสับ","ข้าวขาหมู","ข้าวหน้าไก่","ผัดซีอิ๊ว","ราดหน้า","ผัดไทย","ก๋วยเตี๋ยวต้มยำ","ก๋วยเตี๋ยวน้ำตก","ก๋วยเตี๋ยวเรือ","สุกี้น้ำ","สุกี้แห้ง","ข้าวซอยไก่","ยำวุ้นเส้น"]
+  },
+  {
+    key: 'sweet',
+    name: 'ของหวาน',
+    emoji: '🍧',
+    palette: ['#F8BBD9','#EAD1FA','#FFD1E8','#E4C1F9'],
+    items: ["บัวลอย","ลอดช่อง","เฉาก๊วยนมสด","ขนมครก","ข้าวเหนียวมะม่วง","กล้วยทอด","โรตี","ปังปิ้ง","โทสต์น้ำผึ้ง","ไอศกรีมกะทิ","ไอศกรีมช็อกโกแลต","วาฟเฟิล","แพนเค้ก","เครป","ขนมถ้วย"]
+  },
+  {
+    key: 'drink',
+    name: 'เครื่องดื่ม',
+    emoji: '🥤',
+    palette: ['#B5EAD7','#C7F9CC','#A0E7E5','#D6FFF6'],
+    items: ["ชาไทย","ชาเขียว","โกโก้","นมชมพู","นมสด","กาแฟเย็น","ชามะนาว","น้ำมะนาว","น้ำแตงโมปั่น","น้ำสตรอว์เบอร์รีปั่น"]
+  }
+];
+
+let stepIndex = 0;
+let results = {};
+let currentRotation = 0;
+let spinning = false;
+
+const canvas = document.getElementById('wheelCanvas');
+const ctx = canvas.getContext('2d');
+const spinBtn = document.getElementById('spinBtn');
+const skipBtn = document.getElementById('skipBtn');
+const resultBox = document.getElementById('resultBox');
+const categoryLabel = document.getElementById('categoryLabel');
+const mainCard = document.getElementById('mainCard');
+const summaryCard = document.getElementById('summaryCard');
+const ticketContent = document.getElementById('ticketContent');
+
+function updateProgressDots(){
+  document.querySelectorAll('.step-dot').forEach((dot, i) => {
+    dot.classList.remove('active','done');
+    if (i < stepIndex) dot.classList.add('done');
+    else if (i === stepIndex) dot.classList.add('active');
+  });
+}
+
+function drawWheel(items, palette){
+  const size = canvas.width;
+  const center = size/2;
+  const radius = center - 4;
+  const n = items.length;
+  const sliceAngle = (2*Math.PI)/n;
+  ctx.clearRect(0,0,size,size);
+  for (let i=0;i<n;i++){
+    const start = i*sliceAngle - Math.PI/2;
+    const end = start + sliceAngle;
+    ctx.beginPath();
+    ctx.moveTo(center,center);
+    ctx.arc(center,center,radius,start,end);
+    ctx.closePath();
+    ctx.fillStyle = palette[i % palette.length];
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(center,center);
+    ctx.rotate(start + sliceAngle/2);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#5B4636';
+    ctx.font = n > 16 ? '600 10px Kanit, sans-serif' : '600 13px Kanit, sans-serif';
+    ctx.fillText(items[i], radius - 10, 4);
+    ctx.restore();
+  }
+  // center hub
+  ctx.beginPath();
+  ctx.arc(center,center,22,0,2*Math.PI);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#F0E4D8';
+  ctx.stroke();
+}
+
+function loadCategory(){
+  const cat = CATEGORIES[stepIndex];
+  categoryLabel.textContent = `${cat.emoji} หมวด: ${cat.name}`;
+  resultBox.textContent = '';
+  spinBtn.disabled = false;
+  skipBtn.disabled = false;
+  spinBtn.classList.remove('opacity-50','cursor-not-allowed');
+  skipBtn.classList.remove('opacity-50','cursor-not-allowed');
+  spinBtn.textContent = '🎯 กดสุ่มวงล้อ!';
+  currentRotation = 0;
+  canvas.style.transition = 'none';
+  canvas.style.transform = 'rotate(0deg)';
+  drawWheel(cat.items, cat.palette);
+  // force reflow so next spin re-enables transition
+  void canvas.offsetWidth;
+  canvas.style.transition = '';
+  updateProgressDots();
+}
+
+function fireConfetti(){
+  confetti({
+    particleCount: 90,
+    spread: 70,
+    startVelocity: 32,
+    origin: { y: 0.6 },
+    colors: ['#FFC49B','#F8BBD9','#B5EAD7','#FFE0C7','#EAD1FA']
+  });
+}
+
+function goToNextStep(){
+  stepIndex++;
+  if (stepIndex >= CATEGORIES.length){
+    showSummary();
+  } else {
+    loadCategory();
+  }
+}
+
+function spin(){
+  if (spinning) return;
+  spinning = true;
+  spinBtn.disabled = true;
+  skipBtn.disabled = true;
+  spinBtn.classList.add('opacity-50','cursor-not-allowed');
+  skipBtn.classList.add('opacity-50','cursor-not-allowed');
+
+  const cat = CATEGORIES[stepIndex];
+  const n = cat.items.length;
+  const sliceDeg = 360/n;
+  const winnerIndex = Math.floor(Math.random()*n);
+
+  const jitterMargin = Math.min(sliceDeg*0.35, 6);
+  const offset = jitterMargin + Math.random()*(sliceDeg - jitterMargin*2);
+  const sliceStartDeg = winnerIndex*sliceDeg - 90;
+  const absoluteAngle = sliceStartDeg + offset;
+
+  let neededR = (-90 - absoluteAngle) % 360;
+  if (neededR < 0) neededR += 360;
+
+  const extraSpins = 6;
+  const totalRotation = currentRotation + extraSpins*360 + neededR - (currentRotation % 360);
+
+  canvas.style.transform = `rotate(${totalRotation}deg)`;
+  currentRotation = totalRotation;
+
+  const handleEnd = () => {
+    canvas.removeEventListener('transitionend', handleEnd);
+    const winnerName = cat.items[winnerIndex];
+    results[cat.key] = winnerName;
+    resultBox.textContent = `🎉 ได้แล้ว! : ${winnerName}`;
+    fireConfetti();
+    spinBtn.textContent = 'ไปหมวดถัดไป...';
+    spinning = false;
+    setTimeout(goToNextStep, 1600);
+  };
+  canvas.addEventListener('transitionend', handleEnd);
+}
+
+function skip(){
+  if (spinning) return;
+  const cat = CATEGORIES[stepIndex];
+  results[cat.key] = null;
+  goToNextStep();
+}
+
+function showSummary(){
+  mainCard.classList.add('hidden');
+  document.getElementById('progress').classList.add('hidden');
+  summaryCard.classList.remove('hidden');
+
+  ticketContent.innerHTML = CATEGORIES.map(cat => {
+    const val = results[cat.key];
+    const display = val ? val : 'ข้ามหมวดนี้';
+    const style = val ? 'text-[#5B4636] font-semibold' : 'text-[#B7A891] italic';
+    return `
+      <div class="flex items-center justify-between py-2 border-b border-dashed border-[#E4D5C2] last:border-0">
+        <span class="text-sm opacity-60">${cat.emoji} ${cat.name}</span>
+        <span class="${style}">${display}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function restart(){
+  stepIndex = 0;
+  results = {};
+  summaryCard.classList.add('hidden');
+  mainCard.classList.remove('hidden');
+  document.getElementById('progress').classList.remove('hidden');
+  loadCategory();
+}
+
+spinBtn.addEventListener('click', spin);
+skipBtn.addEventListener('click', skip);
+document.getElementById('restartBtn').addEventListener('click', restart);
+
+loadCategory();
+</script>
+</body>
+</html>
